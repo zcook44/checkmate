@@ -5,3 +5,5 @@ checkmate
 *.results.xml
 *.results.arf.xml
 *.report.html
+*.cklb.bak
+.checkmate.lock
