@@ -188,11 +188,11 @@ func TestFormatTailoringYAML(t *testing.T) {
 	yaml := FormatTailoringYAML(tf)
 
 	// Check for required elements
-	if !strings.Contains(yaml, "# RHEL_9_STIG tailoring") {
-		t.Error("missing benchmark header")
+	if !strings.Contains(yaml, "schema_version: 3") || !strings.Contains(yaml, "benchmark_sha256: rehash-me") {
+		t.Error("missing schema v3 root pin placeholder")
 	}
-	if !strings.Contains(yaml, "rule_name: PLACEHOLDER") {
-		t.Error("missing rule_name")
+	if strings.Contains(yaml, "rule_name:") || strings.Contains(yaml, "PLACEHOLDER") {
+		t.Error("export invented a rule_name")
 	}
 	if !strings.Contains(yaml, "stig_id: V-257777") {
 		t.Error("missing stig_id")
@@ -206,30 +206,46 @@ func TestFormatTailoringYAML(t *testing.T) {
 	if !strings.Contains(yaml, "comment: \"Test comment\"") {
 		t.Error("missing comment")
 	}
-	if !strings.Contains(yaml, "TODO: Fill in SSG rule name") {
-		t.Error("missing placeholder warning")
+	if strings.Contains(yaml, "TODO: Fill in SSG rule name") {
+		t.Error("stale placeholder warning")
 	}
 }
 
 func TestFormatTailoringYAML_StatusMapping(t *testing.T) {
-	// Test that not_reviewed maps to auto
 	tf := TailoringFile{
 		Benchmark: "RHEL_9_STIG",
 		Release:   "Release: 10",
 		Entries: []TailoringEntry{
 			{
-				RuleName: "PLACEHOLDER",
-				StigID:   "V-100",
-				SvID:     "SV-100_rule",
-				Status:   "not_reviewed",
-				Comment:  "Test",
+				StigID:  "V-100",
+				SvID:    "SV-100_rule",
+				Status:  "not_reviewed",
+				Comment: "Waiting on the vendor exception",
 			},
 		},
 	}
 
 	yaml := FormatTailoringYAML(tf)
-	if !strings.Contains(yaml, "status: auto") {
-		t.Error("not_reviewed should map to auto status")
+	if !strings.Contains(yaml, "status: not_reviewed") || strings.Contains(yaml, "status: auto") {
+		t.Error("a reviewed not_reviewed decision should keep its status")
+	}
+}
+
+func TestAnalyzeTailoring_SkipsPlainScanPasses(t *testing.T) {
+	files := []File{{
+		Path: "/test/host1.cklb",
+		Rules: []Rule{
+			{Benchmark: "RHEL_9_STIG", Release: "R10", ID: "V-1", RuleID: "SV-1_rule", Status: "not_a_finding", Comment: "XCCDF rule result: pass; check result: true"},
+			{Benchmark: "RHEL_9_STIG", Release: "R10", ID: "V-2", RuleID: "SV-2_rule", Status: "not_a_finding", Comment: "Reviewed with the system owner"},
+		},
+	}}
+	results := AnalyzeTailoring(files, true)
+	if len(results) != 1 || len(results[0].Entries) != 1 || results[0].Entries[0].StigID != "V-2" {
+		t.Fatalf("scan pass was exported: %+v", results)
+	}
+	body := FormatTailoringYAML(results[0])
+	if strings.Contains(body, "V-1") || strings.Contains(body, "rule_name:") || !strings.Contains(body, "schema_version: 3") {
+		t.Fatalf("export format: %s", body)
 	}
 }
 
@@ -315,5 +331,45 @@ func TestWriteTailoringExports_RefusesSymlinkAndBadName(t *testing.T) {
 	}
 	if _, err := WriteTailoringExports(real, nil); err == nil {
 		t.Fatal("empty export accepted")
+	}
+}
+
+// Standalone and embedded Checkmate run this same test, so their exports match.
+func TestExportGolden(t *testing.T) {
+	rule := func(id, status, comment string) Rule {
+		return Rule{Benchmark: "RHEL_9_STIG", Release: "Release: 10", ID: "V-" + id, RuleID: "SV-" + id + "r1_rule", Status: status, Comment: comment}
+	}
+	rules := []Rule{
+		rule("1", "not_a_finding", "XCCDF rule result: pass"),
+		rule("2", "open", "Say \"why\"\nhere"),
+		rule("3", "not_reviewed", "Waiting on the vendor exception"),
+		rule("4", "not_reviewed", ""),
+	}
+	sets := AnalyzeTailoring([]File{{Path: "/a/x.cklb", Rules: rules}, {Path: "/b/x.cklb", Rules: rules}}, true)
+	if len(sets) != 1 {
+		t.Fatalf("%+v", sets)
+	}
+	want := strings.Join([]string{
+		"# RHEL_9_STIG tailoring candidate from checkmate --export-tailoring.",
+		"# Release: 10",
+		"# Schema version 3. benchmark_sha256 is filled by: docket tailoring rehash --library-root <library>",
+		"# Rows are administrator decisions shared by every selected host. Plain scan passes are omitted.",
+		"# An explicit status replaces the next scan for every RHEL_9_STIG host that uses this root file.",
+		"schema_version: 3",
+		"benchmark_id: RHEL_9_STIG",
+		"benchmark_sha256: rehash-me",
+		"rules:",
+		"  - stig_id: V-2",
+		"    sv_id: SV-2r1_rule",
+		"    status: open",
+		"    comment: \"Say \\\"why\\\"\\nhere\"",
+		"  - stig_id: V-3",
+		"    sv_id: SV-3r1_rule",
+		"    status: not_reviewed",
+		"    comment: \"Waiting on the vendor exception\"",
+		"",
+	}, "\n")
+	if got := FormatTailoringYAML(sets[0]); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

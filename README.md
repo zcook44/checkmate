@@ -30,15 +30,15 @@ flowchart TD
     end
     edit --> human["Human review, independent validation, approval and delivery"]
     edit -.-> stale["Existing provenance sidecar hash becomes stale"]
-    edit -.-> tailor["--export-tailoring: rows every selected host already shares; rule_name stays manual"]
+    edit -.-> tailor["--export-tailoring: shared admin decisions as schema v3; no invented rule_name"]
     tailor -.-> benchmark
 ```
 
-Version 1.1.0 is the same refusal to decide for you, with a finder, a confirm panel, and an optional benchmark so a mixed root does not become a group project. `--export-tailoring` can write the rows every selected host already shares as a docket tailoring candidate. Those `rule_name` fields are placeholders, and an explicit status in that file replaces the next scan. Start with `--list` to inspect the discovered files; `--validate --schema PATH` is an optional **read-only** check, not an edit or a signoff. `--export-tailoring` is read-only too. The converter is `docket`, in the burden-of-proof checkout. Its Cisco evaluator can decide the pinned IOS, IOS-XE, and NX-OS switch checks. An all-`auto` inventory does not answer the ones it leaves Not Reviewed. In the editor, no hosts start selected. Filter and inspect each host, explicitly select only those sharing a justified answer, preview the exact old → new status and comment, then confirm. A common control ID is not a fleet-wide finding. Checkmate does not regenerate the converter's provenance, make a multi-file edit transactional, or replace a human approval process. For RHEL 7–10 practice inputs, see [offline examples](docs/OFFLINE-EXAMPLES.md). That guide is packaged; its data is not. For invented Cisco configurations and generated review candidates, see `examples/cisco-synthetic/GUIDE.md` in the source checkout (not the archive). Neither path is a substitute for independent evidence.
+Version 1.1.0 is the same refusal to decide for you, with a finder, a confirm panel, and an optional benchmark so a mixed root does not become a group project. `--export-tailoring` writes the rows every selected host already shares as a schema v3 docket tailoring candidate. It does not invent `rule_name`. An explicit status in that file replaces the next scan. Start with `--list` to inspect the discovered files; `--validate --schema PATH` is an optional **read-only** check, not an edit or a signoff. `--export-tailoring` is read-only too. The converter is `docket`, in the burden-of-proof checkout. Its Cisco evaluator can decide the pinned IOS, IOS-XE, and NX-OS switch checks. A partial tailoring file does not answer the controls it omits. In the editor, no hosts start selected. Filter and inspect each host, explicitly select only those sharing a justified answer, preview the exact old → new status and comment, then confirm. A common control ID is not a fleet-wide finding. Checkmate does not regenerate the converter's provenance, make a multi-file edit transactional, or replace a human approval process. For RHEL 7–10 practice inputs, see [offline examples](docs/OFFLINE-EXAMPLES.md). That guide is packaged; its data is not. For invented Cisco configurations and generated review candidates, see `examples/cisco-synthetic/GUIDE.md` in the source checkout (not the archive). Neither path is a substitute for independent evidence.
 
 ## Run locally
 
-You need Go to build it. The resulting binary, sensibly, does not need Go to supervise it. The build writes to `release/`; that directory also contains tracked historical artifacts (see [disconnected installation](#disconnected-installation)):
+You need Go 1.22 or newer to build it. The resulting binary, sensibly, does not need Go to supervise it. The build writes to `release/`; that directory also contains tracked historical artifacts (see [disconnected installation](#disconnected-installation)):
 
 ```sh
 VERSION=1.1.0  # current release; choose a newer unused version to rebuild
@@ -83,7 +83,7 @@ $HOME/private/stig/                                   0700  owner directory
         └── assessment.cklb                          0600
 ```
 
-The account running Checkmate must be able to traverse and read every directory/file under `--root`; for edits it must also be able to create and rename a temporary file in **each selected CKLB's parent directory**. Parent-directory write permission matters even if the CKLB itself is readable. Use an owner-controlled tree and avoid concurrent writers. A private layout can be prepared without granting other users access:
+The account running Checkmate must be able to traverse and read every directory/file under `--root`; for edits it must also be able to create and rename a temporary file in **each selected CKLB's parent directory**. Parent-directory write permission matters even if the CKLB itself is readable. Use an owner-controlled tree and let Checkmate and `docket` be its only writers; they share a lock, other programs do not. A private layout can be prepared without granting other users access:
 
 ```sh
 umask 077
@@ -115,7 +115,7 @@ sha256sum "$HOME/private/stig/schema/SV3_CKLB_1_0_JSON_SCHEMA.json"
 
 ## Prepare a private library and scan results
 
-These helper scripts are in the **source repository**, not the binary release archive. They are for the **Go converter's** `--library-root` and `--input-root`. Checkmate itself takes a completed CKLB `--root`; it neither reads the STIG library nor imports OpenSCAP results. The scripts do not install the separately bundled CKLB JSON schema. `scripts/map-tailoring-rule-names.sh` is source-only as well. It reports SSG `rule_name` values for a file written by [`--export-tailoring`](#export-candidate-tailoring). It does not edit that file.
+These helper scripts are in the **source repository**, not the binary release archive. They are for the **Go converter's** `--library-root` and `--input-root`. Checkmate itself takes a completed CKLB `--root`; it neither reads the STIG library nor imports OpenSCAP results. The scripts do not install the separately bundled CKLB JSON schema. `scripts/map-tailoring-rule-names.sh` is source-only as well. It reports SSG `rule_name` values for an export from Checkmate 1.1.0 or earlier, which wrote `PLACEHOLDER` rows. Current [`--export-tailoring`](#export-candidate-tailoring) files have none. It does not edit that file.
 
 To extract a new library from official RHEL or Cisco STIG ZIPs, or a directory containing ZIPs **directly** (not recursively), choose a destination that does not exist. The script streams only RHEL `U_RHEL_N_STIG_VxRy_Manual-xccdf.xml` and Cisco `U_Cisco_*STIG_VxRy_Manual-xccdf.xml` / `U_Cisco_*VxRy_STIG_Manual-xccdf.xml` entries to a flat, owner-private directory. Cisco filenames include IOS/IOS-XE/IOS-XR Router and Switch, ASA, ACI, ISE, NX-OS and SNA variants; for example `U_Cisco_IOS_Router_NDM_STIG_V3R9_Manual-xccdf.xml` and `U_Cisco_ACI_RTR_Manual_V1R2_STIG_Manual-xccdf.xml`. It does not unpack PDFs, scripts, or arbitrary archive paths, does not overwrite a library, and fails on duplicate benchmark filenames. The destination's parent must already exist, be owned by you, and not be group/world writable. Source ZIPs should be obtained and verified under your organization's DISA distribution procedures; this script does not authenticate an archive or validate the XCCDF's identity.
 
@@ -148,8 +148,9 @@ The path must be canonical and absolute (no symlink components); the script refu
 - `PgUp/PgDn`: move through affected hosts a page at a time. `Home/End`: jump to the first or last host; `Shift+Tab`: focus the previous host. The confirmation panel pages its selected-host list too. Fifty hosts no longer require a fifty-line terminal and a prayer. Each row shows the host and its status. The full path stays on the focused line, where a long directory can be admired without shoving the status off the screen.
 - `f`: cycle status filters; `F`: cycle severity filters. `/` opens a finder for benchmark, group ID, rule ID, and title. `h` opens one for hosts. Both are bordered panels, because typing into the footer was how clues went to die. Type to filter, up and down to move, Enter to accept, Esc to restore the previous query. `ctrl+u` clears the line. `ctrl+w` drops the last word. Filtering does not select hosts. Selection remains a conscious act, tragically.
 - `m`: replace this control's selection with hosts matching the active status filter (within the host search); with the default `all` filter, it clears selection. `A`: select every host on this rule, including hosts the search is hiding. The host line says how many are hidden. It will not pretend your search was a moral boundary. `c`: deselect every host on this rule. Quite the demanding letter.
-- The browse screen shows the rule's check text under the host list, then the configuration recorded for the selected hosts. With nothing selected, that finding is the focused host. Hosts that recorded the same finding are named together. Hosts that differ get separate blocks, so a fleet of "mostly the same" does not collapse into one convenient sentence. `v` pages the full check text, every found configuration in the selection, and the comment. In the confirmation panel, `v` opens a paged old/new preview for the focused selected host; `Tab` moves to the next selected host.
-- `e`: edit selected hosts. Choose `1` Open, `2` Not a Finding, `3` Not Applicable, or `4` Not Reviewed. Type a required comment (`Ctrl+J` inserts a newline), then Enter. The confirmation panel lists selected hosts, old and new answers, and the comment. Enter does **not** write here. Press `e` to correct the comment; `y` or `Y` to apply; `n`, `N` or Esc to discard the draft. Apply is locked until the terminal measures at least 80 columns by 24 rows. A successful edit clears the selection and leaves the notice until you move, so the success line is not immediately replaced by your next accident. Bulk Open → Not a Finding also requires typing `OVERRIDE`. That is not evidence; it is a speed bump with manners.
+- The browse screen shows the rule's check text under the host list, then the configuration recorded for the selected hosts. With nothing selected, that finding is the focused host. Hosts that recorded the same finding are named together. Hosts that differ get separate blocks, so a fleet of "mostly the same" does not collapse into one convenient sentence. `v` pages the full check text, every found configuration in the selection, and the comment. In the confirmation panel, `v` opens a paged old/new preview for the focused selected host; `Tab` moves to the next selected host. In either view `j/k` scrolls, `PgUp/PgDn` pages, `Ctrl+U/Ctrl+D` moves half a page, `g/G` or `Home/End` jumps to the ends, and `q` or `Esc` goes back.
+- `?`: show every key. `?`, `q`, or `Esc` closes it. In a text field `?` is just a question mark.
+- `e`: edit selected hosts. Choose `1` Open, `2` Not a Finding, `3` Not Applicable, or `4` Not Reviewed. Type a required comment (`Ctrl+J` inserts a newline), then Enter. The confirmation panel lists selected hosts, old and new answers, and the comment. Enter does **not** write here. Press `e` to correct the comment; `y` or `Y` to apply; `n`, `N` or Esc to discard the draft. Apply is locked until the terminal measures at least 80 columns by 24 rows. A successful edit clears the selection and leaves the notice until you move, so the success line is not immediately replaced by your next accident. Bulk Open → Not a Finding also requires typing `OVERRIDE`. That is not evidence; it is a speed bump with manners. Pasted text cannot fill it in. `y` counts only after 0.4 seconds without other input, because a terminal without bracketed paste delivers pasted text as ordinary keys.
 
 All four existing states are editable. **Select only hosts that actually share the decision**; a shared STIG ID is not a shared configuration. Full comments and finding details can be paged for review.
 
@@ -157,11 +158,33 @@ Status badges follow the [STIG Viewer 3.x guide](https://dl.dod.cyber.mil/wp-con
 
 ## What an edit actually does
 
-Checkmate replaces the status and comment for each selected control in its existing CKLB. Other JSON fields are preserved, although the JSON formatting is rewritten. It stages each file beside the original, syncs it, retains its permissions, and renames it over the original. Before the batch, it checks **all selected files** for unchanged bytes and ability to stage replacements; with `--schema`, it also validates them against the supplied schema. Each edit checks its file again before writing. A small mercy for anyone else with the same bright idea.
+Checkmate replaces the status and comment for each selected control in its existing CKLB. Other JSON fields are preserved, although the JSON formatting is rewritten. Numbers are kept exactly as written, and a file that is not valid UTF-8 is refused. It stages each file beside the original, syncs it, retains its permissions, and renames it over the original. Group, owner, and ACL are kept where the account is allowed to set them; if the group cannot be kept, group access is removed and the notice says so. The bytes being replaced are saved as `NAME.cklb.bak`, which the next edit of that file overwrites. Before the batch, it checks **all selected files** for unchanged bytes and ability to stage replacements; with `--schema`, it also validates them against the supplied schema. Each edit checks its file again before writing, and refuses if a newer CKLB for the same scope has appeared in that directory since load. The checks and the write happen under a lock on `.checkmate.lock` in that directory. `docket` takes the same lock. The lock file stays; deleting it during a write defeats it. A small mercy for anyone else with the same bright idea.
 
-A multi-file edit is **not transactionally atomic**. If a later file fails, completed hosts are deselected and pending hosts remain selected. If a replacement was written but could not be reloaded, reconcile that file in the TUI before attempting any further writes; the replacement is never silently replayed. Do not assume a multi-host change rolls back when one file fails. Do not edit the same checklists concurrently or run the tool on a tree writable by an untrusted process.
+A multi-file edit is **not transactionally atomic**. If a later file fails, completed hosts are deselected and pending hosts remain selected. If a replacement was written but could not be reloaded, reconcile that file in the TUI before attempting any further writes; the replacement is never silently replayed. Do not assume a multi-host change rolls back when one file fails. If a rename succeeds but the directory sync fails, the host stays listed as not confirmed on disk until you quit, and its path is printed on exit. A hangup or `SIGTERM` during a batch stops it between files. Two Checkmate sessions can open the same checklist, but only the first edit is accepted; the second is told the file changed. Do not edit the files with a program that ignores the lock or run the tool on a tree writable by an untrusted process.
 
-**Important:** Existing `.cklb.provenance.json` sidecars are not changed. Their recorded CKLB hashes become stale. Checkmate does not sign output or establish that a bulk decision is correct for every host. Keep a separate backup before editing irreplaceable assessments.
+**Important:** Existing `.cklb.provenance.json` sidecars are not changed. Their recorded CKLB hashes become stale. Checkmate does not sign output or establish that a bulk decision is correct for every host. Keep a separate backup before editing irreplaceable assessments; `.bak` holds only the previous version.
+
+## Approved dependencies
+
+The binary has no runtime dependencies. Everything below is vendored and builds with `GOPROXY=off`. Adding a module needs approval.
+
+| Module | Version | Used for |
+| --- | --- | --- |
+| `github.com/charmbracelet/bubbletea` | v1.3.4 | terminal UI |
+| `github.com/charmbracelet/lipgloss` | v1.0.0 | styles and color fallback |
+| `github.com/charmbracelet/x/ansi` | v0.8.0 | text width, wrapping, truncation |
+| `github.com/charmbracelet/x/term` | v0.2.1 | terminal detection |
+| `github.com/muesli/termenv` | v0.15.2 | color profiles |
+| `github.com/santhosh-tekuri/jsonschema/v6` | v6.0.3 | optional CKLB schema validation |
+| `golang.org/x/sys` | v0.30.0 | ACL and atomic-rename system calls |
+
+Their vendored dependencies are `aymanbagabas/go-osc52/v2`, `erikgeiser/coninput`, `lucasb-eyer/go-colorful`, `mattn/go-isatty`, `mattn/go-localereader`, `mattn/go-runewidth`, `muesli/ansi`, `muesli/cancelreader`, `rivo/uniseg`, `golang.org/x/sync`, and `golang.org/x/text`, at the versions in `go.mod`.
+
+`checkmate --version` prints the version and source commit of a binary.
+
+## Terminal support
+
+Editing needs an interactive terminal; `--list`, `--validate`, and `--export-tailoring` do not. Without a terminal on both stdin and stdout, or with `TERM` empty or `dumb`, the editor exits 2 before drawing anything. A terminal that does not answer the background-color query delays startup by up to five seconds. Below 80x24 the browse screen shrinks to the current control and says what size is needed. `NO_COLOR` removes color. A non-UTF-8 locale replaces symbols and borders with ASCII. Every status keeps its text label.
 
 ## Disconnected installation
 
@@ -200,17 +223,9 @@ For a **read-only deployment check**, use `scripts/preflight-offline.sh` from th
 
 `--export-tailoring DIR` reads the selected CKLBs and writes docket tailoring **candidates**. It does not edit checklists, does not read an existing tailoring file, and does not install anything into a STIG library. One file is written per benchmark: `STIG_ID.tailoring.yaml`. A rule is included only when every selected checklist that contains that benchmark and release has the same status and the same comment. Hosts that disagree are omitted. Checkmate will not invent a majority. Two releases of the same benchmark stop the run rather than collapse into one library file.
 
-`not_reviewed` with an empty comment, or a comment containing `NOT REVIEWED`, is left out. Any other `not_reviewed` row is written as `status: auto`, which tells docket to keep the next scan's candidate. `open`, `not_a_finding`, and `not_applicable` are copied as explicit statuses. An explicit status replaces the scan result for **every** host converted with that library. The export cannot tell a reviewed decision from last quarter's scan result that merely happened to match. Read the file, and delete rows that are not policy, before it becomes site policy.
+`not_reviewed` with an empty comment, or a comment containing `NOT REVIEWED`, `placed on the DISA rule id`, `saved running configuration on this device`, or the converter's `DRAFT:` mapping sentence, is left out. Any other shared row is copied with its status. A `not_reviewed` row whose comment is an administrator's reason stays `not_reviewed`. It is not rewritten to `auto`. `open`, `not_a_finding`, and `not_applicable` are copied as explicit statuses. An explicit status replaces the scan result for **every** host converted with that library. The export cannot tell a reviewed decision from last quarter's scan result that merely happened to match. Read the file, and delete rows that are not policy, before it becomes site policy.
 
-`rule_name` is `PLACEHOLDER`. CKLB JSON does not carry the SCAP Security Guide remediation name docket expects. Fill those in before a conversion. From this source checkout, not from the generic archive:
-
-```sh
-./scripts/map-tailoring-rule-names.sh \
-  "$HOME/private/stig/tailoring_export/RHEL_9_STIG.tailoring.yaml" \
-  "$HOME/private/stig/stig_library"
-```
-
-The script reports `rule_name` values already present beside the same `stig_id` in a reference directory. It prints them. It does not edit the export. Names it cannot find still have to come from the converter's documentation or from SSG content.
+The export is schema version 3. It has no `rule_name` and no real benchmark hash (`benchmark_sha256` is `rehash-me` until `docket tailoring rehash`). `rule_name` is optional in docket and is not stored in CKLB JSON, so checkmate does not invent one. Plain scan passes and untouched NOT REVIEWED text are omitted. Comments containing `placed on the DISA rule id` or `saved running configuration on this device` are not exported. Only rows every selected host shares, with a real administrator comment or a manual status, are written.
 
 The output directory is created at mode `0700` when it is missing. A symlink is refused. Each new file is mode `0600`. An existing file stops the run before anything is replaced. `--benchmark` limits the export the same way it limits `--list`.
 
@@ -221,7 +236,7 @@ install -d -m 700 "$HOME/private/stig/tailoring_export"
   --export-tailoring "$HOME/private/stig/tailoring_export"
 ```
 
-After the placeholders are real rule names, install the file beside the manual XCCDF at the library root, mode `0600`:
+After you read the file and delete rows that are not site policy, install it beside the manual XCCDF at the library root, mode `0600`, and run `docket tailoring rehash`:
 
 ```sh
 install -m 600 "$HOME/private/stig/tailoring_export/RHEL_9_STIG.tailoring.yaml" \
@@ -230,7 +245,7 @@ install -m 600 "$HOME/private/stig/tailoring_export/RHEL_9_STIG.tailoring.yaml" 
 
 The next `docket batch-cklb` can select it. Tailoring applies to every host of that benchmark. A host-specific answer does not belong in it. See the [offline examples guide](docs/OFFLINE-EXAMPLES.md) for the library layout. Checkmate does not run docket and does not decide that the export is approved.
 
-For a quarterly rescan, review one quarter in the editor, export the rows every host already shares, finish `rule_name`, and point the next conversion at that library. The following quarter still needs a person for new findings and for anything the hosts did not agree on.
+For a quarterly rescan, review one quarter in the editor, export the rows every host already shares, rehash the pin, and point the next conversion at that library. The following quarter still needs a person for new findings and for anything the hosts did not agree on.
 
 ## Development
 

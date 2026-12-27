@@ -5,13 +5,18 @@ version="${1:?usage: scripts/package.sh VERSION}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'version must be X.Y.Z' >&2; exit 2; }
 export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0 GOFLAGS=-mod=vendor
 printf '%s  %s\n' '8b88205de07662006e1660b1decad677d344828d6687b1dd26bca15105b7bb37' schemas/SV3_CKLB_1_0_JSON_SCHEMA.json | sha256sum -c -
+# Stamp the source commit so an archive can be matched to its source.
+commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+[[ -z $(git status --porcelain --untracked-files=no 2>/dev/null) ]] || commit+=-dirty
+ldflags="-s -w -X github.com/zcook44/checkmate/internal/buildinfo.Version=$version -X github.com/zcook44/checkmate/internal/buildinfo.Commit=$commit"
 mkdir -p release
 go test -mod=vendor ./...
 : > release/SHA256SUMS
 for arch in amd64 arm64; do
   name="checkmate_${version}_linux_${arch}"
   mkdir -p "release/$name"
-  GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "release/$name/checkmate" .
+  GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="$ldflags" -o "release/$name/checkmate" .
+  grep -aqF "$commit" "release/$name/checkmate" || { echo "binary does not carry commit $commit" >&2; exit 1; }
   cp README.md "release/$name/README.md"
   mkdir -p "release/$name/docs"
   cp docs/OFFLINE-EXAMPLES.md "release/$name/docs/OFFLINE-EXAMPLES.md"
